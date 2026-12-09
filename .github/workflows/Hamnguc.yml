@@ -18,13 +18,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK
+      - name: Check Android SDK
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "Checking Android SDK..."
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -d "$ANDROID_HOME/build-tools/35.0.0"
+          echo "Android SDK is ready"
 
       - name: Extract HTML game
         run: |
@@ -86,20 +86,24 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
+
               <application
                   android:icon="@mipmap/ic_launcher"
                   android:roundIcon="@mipmap/ic_launcher"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:label="Ham Nguc"
                   android:usesCleartextTraffic="true">
+
                   <activity
                       android:name=".MainActivity"
                       android:screenOrientation="landscape"
                       android:exported="true">
+
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
+
                   </activity>
               </application>
           </manifest>
@@ -120,13 +124,18 @@ jobs:
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
-                  getWindow().getDecorView().setSystemUiVisibility(5894 | 1024 | 512);
+
+                  getWindow().getDecorView().setSystemUiVisibility(
+                      5894 | 1024 | 512
+                  );
 
                   webView = new WebView(this);
+
                   WebSettings settings = webView.getSettings();
                   settings.setJavaScriptEnabled(true);
                   settings.setDomStorageEnabled(true);
                   settings.setMediaPlaybackRequiresUserGesture(false);
+
                   webView.setWebChromeClient(new WebChromeClient());
 
                   setContentView(webView);
@@ -135,8 +144,11 @@ jobs:
 
               @Override
               public void onBackPressed() {
-                  if (webView.canGoBack()) webView.goBack();
-                  else super.onBackPressed();
+                  if (webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
               }
           }
           EOF
@@ -144,6 +156,7 @@ jobs:
       - name: Create App Icon
         run: |
           pip install pillow
+
           python - <<'PY'
           from PIL import Image, ImageOps
           import os
@@ -162,9 +175,11 @@ jobs:
           for density, size in sizes.items():
               folder = f"app/src/main/res/mipmap-{density}"
               os.makedirs(folder, exist_ok=True)
-              img.resize((size, size), Image.Resampling.LANCZOS).save(
-                  f"{folder}/ic_launcher.png"
-              )
+
+              img.resize(
+                  (size, size),
+                  Image.Resampling.LANCZOS
+              ).save(f"{folder}/ic_launcher.png")
           PY
 
       - name: Setup Gradle
