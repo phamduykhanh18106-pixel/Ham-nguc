@@ -4,6 +4,9 @@ name: Build Ham Nguc APK
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,8 +23,6 @@ jobs:
 
       - name: Check Android SDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "Checking Android SDK..."
           test -d "$ANDROID_HOME/platforms/android-35"
           test -d "$ANDROID_HOME/build-tools/35.0.0"
           echo "Android SDK is ready"
@@ -79,6 +80,22 @@ jobs:
                   targetSdk 28
                   versionCode 1
                   versionName '1.0'
+              }
+
+              signingConfigs {
+                  release {
+                      storeFile file("hamnguc-release.jks")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
               }
           }
           EOF
@@ -155,6 +172,7 @@ jobs:
 
       - name: Create App Icon
         run: |
+          test -f 1796824209365.jpg
           pip install pillow
 
           python - <<'PY'
@@ -182,23 +200,53 @@ jobs:
               ).save(f"{folder}/ic_launcher.png")
           PY
 
+      - name: Auto Increase Version
+        run: |
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="1.${GITHUB_RUN_NUMBER}"
+
+          sed -i "s/versionCode 1/versionCode $VERSION_CODE/" app/build.gradle
+          sed -i "s/versionName '1.0'/versionName '$VERSION_NAME'/" app/build.gradle
+
+          echo "Version Code: $VERSION_CODE"
+          echo "Version Name: $VERSION_NAME"
+
+      - name: Setup Release Signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          mkdir -p app
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/hamnguc-release.jks
+          test -s app/hamnguc-release.jks
+          echo "Signing key loaded"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
-        run: gradle assembleDebug
+      - name: Build Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease
 
       - name: Rename APK
         run: |
           mkdir -p output
-          cp app/build/outputs/apk/debug/app-debug.apk output/hamngucbakhi.apk
+          cp app/build/outputs/apk/release/app-release.apk output/hamngucbakhi.apk
+
+      - name: Verify APK Signature
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose output/hamngucbakhi.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Ham-Nguc-APK
+          name: Ham-Nguc-Release-APK
           path: output/hamngucbakhi.apk
           if-no-files-found: error
           compression-level: 0
